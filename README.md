@@ -1,97 +1,161 @@
-# Team_Friday_ITSC_4155
-## Team Roles
-<b>Scrum Master</b> - Stephen Johnson<br>
-<b>Product Owner</b> - Michael Taillon<br>
-<b>Developers</b> - David Taban, Prahlad Rai
+# OnTrack — Setup Guide
 
-<br>
-This guide explains how to get the OnTrack React page running locally.
+OnTrack is a habit tracking and personal planning web application built with React, Vite, Express, Node.js, and MySQL for ITSC 4155.
 
-## 1. Install Node.js
+For instructions on using the application, see the [User Guide](README_USE.md).
 
-Download and install the current LTS version of Node.js from:
+## Team Friday
 
-https://nodejs.org/
+| Role | Team member |
+| --- | --- |
+| Scrum Master | Stephen Johnson |
+| Product Owner | Michael Taillon |
+| Developers | David Taban, Prahlad Rai |
 
-After installation, verify Node.js and npm are available:
+## 1. Prerequisites
+
+- [Node.js](https://nodejs.org/) (22.12+ on the 22.x line, or a newer supported LTS release) and npm
+- [MySQL Community Server](https://dev.mysql.com/downloads/mysql/) (MySQL 8.0.16 or newer)
+- A web browser and a terminal (VS Code is optional)
+
+Verify the installations:
 
 ```bash
 node -v
 npm -v
+mysql --version
 ```
 
-## 2. Open the Project Folder
+## 2. Open the project
 
-If the project is zipped, extract it first.
+Download or clone the repository, extract it if necessary, and open the project root in a terminal. The root contains `package.json`, `database.sql`, `src/`, and `server/`.
 
-Then open the project folder in VS Code.
+## 3. Set up MySQL
 
-Example project structure:
-
-```text
-ontrack-react-app/
-├── public/
-│   └── ontrack-logo.png
-├── src/
-│   ├── pages/
-│   │   ├── Home.jsx
-│   ├── styles/
-│   │   └── global.css
-│   ├── App.jsx
-│   └── main.jsx
-├── index.html
-├── package.json
-├── vite.config.js
-└── README.md
-```
-
-## 3. Open a Terminal
-
-In VS Code, open:
-
-```text
-Terminal > New Terminal
-```
-
-Make sure the terminal is inside the project folder.
-
-Example:
+Start your local MySQL service. From the project root, connect using your local MySQL credentials:
 
 ```bash
-cd ontrack-react-app
+mysql -u root -p
 ```
 
-## 4. Install Dependencies
+Enter your MySQL password, then run these commands in the MySQL prompt:
 
-Run:
+```sql
+SOURCE database.sql;
+USE ontrack_db;
+SHOW TABLES;
+EXIT;
+```
+
+Alternatively, open and execute `database.sql` in MySQL Workbench. This creates the database and tables for accounts, habits, schedules, tasks, goals, events, rewards, points, achievements, notifications, and targets.
+
+Each local installation has its own database. Accounts and progress are not shared between teammates' computers.
+
+## 4. Configure the backend
+
+Create a file named `.env` inside the `server/` folder (`server/.env`). The repository does not include an environment template. Paste the following and replace the database password and session secret with your own values:
+
+```dotenv
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=ontrack_db
+PORT=5000
+CLIENT_URL=http://localhost:5173
+SESSION_SECRET=replace_with_a_long_random_secret
+```
+
+Use the default MySQL port for this setup; the startup schema migration connects using the default port even if `DB_PORT` is changed. Keep `CLIENT_URL` equal to the exact frontend origin, without a trailing slash.
+
+Never commit `.env` files or share credentials. The existing `.gitignore` excludes them.
+
+## 5. Install dependencies
+
+From the project root:
 
 ```bash
-npm install
+npm ci
+npm ci --prefix server
 ```
 
-This installs React, Vite, React Router, and the other packages listed in `package.json`.
+These commands install both the frontend and backend dependencies using the included lockfiles. If PowerShell blocks `npm.ps1`, use `npm.cmd` in place of `npm` throughout this guide.
 
-## 5. Start the Development Server
+## 6. Start the application
 
-Run:
+Open two terminals in the project root and keep both running.
+
+**Terminal 1 — Backend**
+
+```bash
+npm run dev --prefix server
+```
+
+Expected address: `http://localhost:5000`
+
+**Terminal 2 — Frontend**
 
 ```bash
 npm run dev
 ```
 
-Vite should display a local address similar to:
+Open <http://localhost:5173> in your browser. If Vite chooses a different port, update `CLIENT_URL` in `server/.env` and restart the backend.
 
-```text
-http://localhost:5173/
+If you change the backend port, update `PORT` in `server/.env` and create a separate `.env` file in the project root containing the matching API address, for example:
+
+```dotenv
+VITE_API_URL=http://localhost:5001
 ```
 
-Open that address in your browser.
+Restart both servers after changing configuration. Use Ctrl+C in each terminal to stop them.
 
-## Habit groups
+## 7. Verify the installation
 
-On `/habits/manage`, browse preset groups by category, select or deselect
-individual habits, and click **Add Group**. Added habits appear on `/dashboard`
-using the existing custom-habit tracking fields. Presets are defined in
-`server/habitGroups.js` and saved per-account by the backend. Removed habits
-can be restored and duplicates are skipped. No additional database migration
-is required beyond the habit-management setup in `README_DATABASE.md`.
+1. Open <http://localhost:5000/api/health>. A working database connection returns `{"ok":true}`.
+2. Open the frontend and create an account.
+3. Log in, open the dashboard, enter a habit value, and click **Save habits**.
+4. Refresh the page and verify the entry remains saved.
+
+To run the backend tests and check the frontend production build, use:
+
+```bash
+npm test --prefix server
+npm run build
+```
+
+## Updating an older database
+
+Skip this section for a fresh installation. Back up existing data before applying migrations. Stop the backend, connect to MySQL from the project root, and select `ontrack_db`.
+
+| Migration in `server/` | When needed |
+| --- | --- |
+| `migrate_habit_management.sql` | Only if the old `custom_habits` table lacks `is_active`. Run once. |
+| `migrate_habit_history.sql` | For older accounts that lack schedule history; backfills available historical information. |
+| `migrate_habit_streaks.sql` | Adds `weekdays_mask` to schedule periods; startup normally adds it automatically. Do not run it if the column exists. |
+| `migrate_rewards.sql` | Creates reward tables if missing; safe to repeat. |
+| `migrate_habit_targets.sql` | Creates target tables if missing; safe to repeat. |
+
+Inspect the existing schema first. Apply the habit-management migration if needed before refreshing `database.sql`; then apply any required history migration. Startup runs `database.sql` and adds missing profile and weekday columns. Older schedules cannot always be reconstructed exactly. Do not drop the database just to update it.
+
+## Troubleshooting
+
+| Problem | Solution |
+| --- | --- |
+| `node`, `npm`, or `mysql` not recognized | Install the required software, add its executable folder to PATH if necessary, and reopen the terminal. |
+| Database connection failed | Check that MySQL is running and `server/.env` contains the correct host, username, password, and database. |
+| `Database update skipped` | Check the backend terminal for the migration error; the server may start even when schema setup fails. |
+| Frontend cannot connect or login fails | Confirm both servers are running, check the API health endpoint, and verify `CLIENT_URL` and `VITE_API_URL`. |
+| Port already in use | Stop the conflicting process or adjust the application ports and configuration. |
+| Missing tables or columns | Follow the database setup or older database migration instructions above. |
+
+## Project structure
+
+```text
+├── database.sql       # MySQL schema
+├── public/            # Static assets
+├── src/               # React pages, components, and styles
+├── server/            # Express API, migrations, and tests
+├── package.json       # Frontend scripts and dependencies
+├── README.md          # Setup guide
+└── README_USE.md      # User guide
+```
